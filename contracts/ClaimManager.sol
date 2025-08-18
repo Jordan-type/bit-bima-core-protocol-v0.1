@@ -46,7 +46,6 @@ contract ClaimManager is ReentrancyGuard, Ownable, Pausable {
         _;
     }
 
-    // OZ v4/v5 compatible owner init
     constructor(address owner_) {
         _transferOwnership(owner_);
     }
@@ -73,11 +72,10 @@ contract ClaimManager is ReentrancyGuard, Ownable, Pausable {
     ) external nonReentrant whenNotPaused {
         require(policyManager.isPolicyValid(_policyId), "policy invalid");
 
-        (
-            , /*id*/ address policyholder, , , , , , , , , , , , , 
-        ) = policyManager.policies(_policyId);
+        (address policyholder, uint8 pStatus) = _holderAndStatus(_policyId);
 
         require(policyholder == msg.sender, "not holder");
+        require(pStatus == uint8(PolicyStatus.ACTIVE), "policy inactive");
         require(_claimAmount > 0, "amount=0");
 
         _claimIdCounter++;
@@ -109,47 +107,90 @@ contract ClaimManager is ReentrancyGuard, Ownable, Pausable {
         Claim storage cl = claims[_claimId];
         require(cl.status == ClaimStatus.PENDING, "processed");
 
-        (
-            , /*id*/
-            address policyholder,
-            , /*planType*/ 
-            , /*paymentType*/
-            address token,
-            uint256 coverageAmount,
-            uint256 deductible,
-            , , , ,
-            uint8 status,
-            , ,
-            uint256 claimsUsed
-        ) = policyManager.policies(cl.policyId);
-
-        require(status == uint8(PolicyStatus.ACTIVE), "policy inactive");
+        (address policyholder, uint8 pStatus) = _holderAndStatus(cl.policyId);
+        require(pStatus == uint8(PolicyStatus.ACTIVE), "policy inactive");
         require(policyholder == cl.claimant, "claimant mismatch");
 
-        if (_status == ClaimStatus.APPROVED) {
-            require(_approvedAmount > 0, "approved=0");
-            require(_approvedAmount <= cl.claimAmount, "approved>claim");
-
-            uint256 remaining = coverageAmount > claimsUsed ? (coverageAmount - claimsUsed) : 0;
-            uint256 payout = _approvedAmount > deductible ? (_approvedAmount - deductible) : 0;
-            if (payout > remaining) payout = remaining;
-
-            cl.approvedAmount = payout;
-
-            if (payout > 0) {
-                cl.status = ClaimStatus.APPROVED;
-                policyManager.consumeCoverage(cl.policyId, payout);
-                riskPool.payout(token, cl.claimant, payout, _claimId);
-                cl.status = ClaimStatus.PAID;
-            } else {
-                cl.status = ClaimStatus.REJECTED;
-            }
-        } else {
+        if (_status != ClaimStatus.APPROVED) {
             cl.status = _status;
+            cl.processedDate = block.timestamp;
+            emit ClaimProcessed(_claimId, cl.status, cl.approvedAmount);
+            return;
         }
+
+        require(_approvedAmount > 0, "approved=0");
+        require(_approvedAmount <= cl.claimAmount, "approved>claim");
+
+        // Read only what we need for payout, keep scope small
+        (address token, uint256 coverageAmount, uint256 deductible, uint256 claimsUsed) = _payData(cl.policyId);
+
+        uint256 remaining = coverageAmount > claimsUsed ? (coverageAmount - claimsUsed) : 0;
+        uint256 payout = _approvedAmount > deductible ? (_approvedAmount - deductible) : 0;
+        if (payout > remaining) payout = remaining;
+
+        cl.approvedAmount = payout;
+
+        if (payout == 0) {
+            cl.status = ClaimStatus.REJECTED;
+            cl.processedDate = block.timestamp;
+            emit ClaimProcessed(_claimId, cl.status, cl.approvedAmount);
+            return;
+        }
+
+        cl.status = ClaimStatus.APPROVED;
+        policyManager.consumeCoverage(cl.policyId, payout);
+        // keep very few values live here:
+        riskPool.payout(token, cl.claimant, payout, _claimId);
+        cl.status = ClaimStatus.PAID;
 
         cl.processedDate = block.timestamp;
         emit ClaimProcessed(_claimId, cl.status, cl.approvedAmount);
+    }
+
+    // ---- tiny helpers to keep stack small ----
+
+    function _holderAndStatus(uint256 policyId) internal view returns (address policyholder, uint8 status_) {
+        (
+            , /*id*/
+            policyholder,
+            , /*planType*/
+            , /*paymentType*/
+            , /*token*/
+            , /*coverage*/
+            , /*deductible*/
+            , /*premium*/
+            , /*start*/
+            , /*end*/
+            , /*last*/
+            status_,
+            , /*ipfs*/
+            , /*totalPaid*/
+            /*claimsUsed*/
+        ) = policyManager.policies(policyId);
+    }
+
+    function _payData(uint256 policyId)
+        internal
+        view
+        returns (address token, uint256 coverageAmount, uint256 deductible, uint256 claimsUsed)
+    {
+        (
+            , /*id*/
+            , /*policyholder*/
+            , /*planType*/
+            , /*paymentType*/
+            token,
+            coverageAmount,
+            deductible,
+            , /*premium*/
+            , /*start*/
+            , /*end*/
+            , /*last*/
+            , /*status*/
+            , /*ipfs*/
+            , /*totalPaid*/
+            claimsUsed
+        ) = policyManager.policies(policyId);
     }
 
     function getPolicyClaims(uint256 policyId) external view returns (uint256[] memory) {

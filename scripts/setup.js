@@ -31,10 +31,7 @@ async function main() {
   }
 
   // Example: extra token whitelist (comma list ADDRESSes)
-  const extra = (process.env.EXTRA_TOKENS ?? '')
-    .split(',')
-    .map((x) => x.trim())
-    .filter((x) => x && ethers.isAddress(x));
+  const extra = (process.env.EXTRA_TOKENS ?? '').split(',').map((x) => x.trim()).filter((x) => x && ethers.isAddress(x));
 
   for (const addr of extra) {
     console.log(`🧾 Whitelisting token ${addr}...`);

@@ -5,13 +5,40 @@
   "license": "MIT",
   "main": "index.js",
   "scripts": {
+    "deploy:celo": "hardhat run scripts/deploy.js --network celo && yarn gen:addresses:celo && yarn gen:abis",
+    "gen:addresses:celo": "node -e \"require('./lib/contract-addresses')('celo', require('./deployments/celo.json').contracts)\"",
+    "verify:celo": "hardhat verify --network celo",
+    "console:celo": "npx hardhat console --network celo",
+
+    "deploy:celoAlfajores": "hardhat run scripts/deploy.js --network celoAlfajores && yarn gen:addresses:celoAlfajores && yarn gen:abis",
+    "gen:addresses:celoAlfajores": "node -e \"require('./lib/contract-addresses')('celoAlfajores', require('./deployments/celoAlfajores.json').contracts)\"",
+    "verify:celoAlfajores": "hardhat verify --network celoAlfajores",
+    "console:celoAlfajores": "npx hardhat console --network celoAlfajores",
+
+
     "compile": "npx hardhat compile",
-    "test": "npx hardhat test",
-    "build": "pnpm exec hardhat compile && node ./lib/abis-exports.js",
-    "demo:localhost": "hardhat run scripts/demo-local.js --network localhost",
-    "deploy:localhost": "npx hardhat run scripts/deploy.js --network localhost",
-    "deploy:holesky": "npx hardhat run scripts/deploy.js --network holesky",
     "chain": "npx hardhat node --hostname 127.0.0.1 --port 8545",
+
+    "build": "pnpm exec hardhat compile && node ./lib/abis-exports.js",
+    "postcompile": "node lib/abis-exports.js",
+    "gen:abis": "node lib/abis-exports.js",
+
+    "deploy:localhost": "hardhat run scripts/deploy.js --network localhost && yarn gen:addresses:localhost && yarn gen:abis",
+    "gen:addresses:localhost": "node -e \"require('./lib/contract-addresses')('localhost', require('./deployments/localhost.json').contracts)\"",
+
+
+    "demo:localhost": "hardhat run scripts/demo-local.js --network localhost",
+
+    "setup:post": "npx hardhat run scripts/setup.js --network localhost",
+    "test": "npx hardhat run scripts/test-deployment.js --network localhost",
+
+    "fund": "hardhat run scripts/fund-and-approve.js --network localhost",
+    "buy": "hardhat run scripts/buy-policy.js --network localhost",
+    "claim": "hardhat run scripts/file-and-pay-claim.js --network localhost",
+
+    "deploy:holesky": "npx hardhat run scripts/deploy.js --network holesky",
+
+
     "verify:holesky": "npx hardhat verify --network holesky",
     "console:localhost": "npx hardhat console --network localhost",
     "console:holesky": "npx hardhat console --network holesky",

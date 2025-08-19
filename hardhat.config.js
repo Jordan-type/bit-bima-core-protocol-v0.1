@@ -71,7 +71,9 @@ const config = {
     },
   },
   etherscan: {
-    apiKey: process.env.ETHERSCAN_API_KEY ?? '',
+    apiKey: {
+      "celo": process.env.ETHERSCAN_API_KEY,
+    },
     customChains: [
       {
         network: 'holesky',
@@ -81,7 +83,18 @@ const config = {
           browserURL: 'https://holesky.etherscan.io',
         },
       },
+      {
+        network: "celo",
+        chainId: 42220,
+        urls: {
+          apiURL: "https://api.celoscan.io/api",
+          browserURL: "https://celoscan.io",
+        },
+      }
     ],
+  },
+  sourcify: {
+    enabled: false,
   },
   paths: {
     sources: './contracts',
